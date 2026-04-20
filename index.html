@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Time — Zone Comparison</title>
+  <style>
+    /* ── Reset & Variables ─────────────────────────────────────── */
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:        #07080f;
+      --surface:   #0f1120;
+      --surface2:  #141828;
+      --border:    #1c2035;
+      --border-hi: #2a3060;
+      --purple:    #7c6ff7;
+      --pink:      #f76fa0;
+      --gold:      #f7b731;
+      --text:      #dde3f5;
+      --muted:     #8892b0;
+      --dim:       #3a4060;
+      --mono:      'Courier New', Courier, monospace;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 0 16px 56px;
+    }
+
+    /* ── Header ────────────────────────────────────────────────── */
+    .hdr { text-align: center; padding: 44px 20px 22px; }
+    .hdr h1 {
+      font-size: clamp(1.8rem, 5vw, 2.7rem);
+      font-weight: 800; letter-spacing: -1px;
+      background: linear-gradient(120deg, #7c6ff7 0%, #f76fa0 55%, #f7b731 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .hdr p { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+
+    /* ── Mode Toggle ───────────────────────────────────────────── */
+    .mode-bar {
+      display: flex; align-items: center; justify-content: center;
+      gap: 14px; margin-bottom: 28px;
+    }
+    .mode-lbl {
+      font-size: 0.82rem; font-weight: 600; letter-spacing: 0.5px;
+      color: var(--dim); transition: color .25s; user-select: none;
+    }
+    .mode-lbl.on { color: var(--text); }
+
+    /* Toggle pill */
+    .pill { position: relative; width: 56px; height: 28px; }
+    .pill input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .pill-track {
+      position: absolute; inset: 0;
+      background: var(--surface2); border: 1px solid var(--border-hi);
+      border-radius: 28px; cursor: pointer;
+    }
+    .pill-track::after {
+      content: ''; position: absolute;
+      width: 20px; height: 20px; top: 3px; left: 3px;
+      background: var(--purple); border-radius: 50%;
+      transition: transform .3s cubic-bezier(.4,0,.2,1), background .3s;
+    }
+    .pill input:checked + .pill-track::after {
+      transform: translateX(28px); background: var(--pink);
+    }
+
+    /* ── Clocks Grid (2-column, wraps to rows for extra cards) ── */
+    .clocks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    /* ── Clock Card ────────────────────────────────────────────── */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 22px;
+      transition: border-color .4s, background .4s, box-shadow .4s;
+      /* Slide-in animation when card is added */
+      animation: cardIn .25s ease-out;
+    }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .card.is-day {
+      border-color: rgba(247,183,49,.22);
+      background: linear-gradient(155deg, #131826 0%, #1a1e2c 100%);
+      box-shadow: 0 0 50px rgba(247,183,49,.05);
+    }
+    .card.is-night {
+      border-color: rgba(124,111,247,.22);
+      background: linear-gradient(155deg, #0c0f1c 0%, #111425 100%);
+      box-shadow: 0 0 50px rgba(124,111,247,.05);
+    }
+
+    /* Card top row: label + remove button */
+    .card-hdr {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 7px;
+    }
+    .tz-lbl {
+      font-size: 0.67rem; font-weight: 700;
+      letter-spacing: 1.8px; text-transform: uppercase; color: var(--dim);
+    }
+
+    /* × remove button */
+    .rm-btn {
+      width: 24px; height: 24px; flex-shrink: 0;
+      background: transparent; border: 1px solid var(--border);
+      border-radius: 50%; color: var(--dim);
+      font-size: 0.8rem; cursor: pointer; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      transition: background .2s, border-color .2s, color .2s;
+      padding: 0;
+    }
+    .rm-btn:hover { background: rgba(247,111,160,.12); border-color: var(--pink); color: var(--pink); }
+
+    /* Timezone dropdown */
+    .tz-sel {
+      width: 100%; padding: 9px 32px 9px 11px;
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); font-size: 0.84rem;
+      font-family: inherit; cursor: pointer; appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%233a4060'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center;
+      background-size: 10px; margin-bottom: 14px; transition: border-color .2s;
+    }
+    .tz-sel:focus { outline: none; border-color: var(--purple); }
+
+    /* Day / Night badge */
+    .dn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 11px; border-radius: 20px;
+      font-size: 0.7rem; font-weight: 700; letter-spacing: .6px;
+      text-transform: uppercase; margin-bottom: 16px;
+    }
+    .dn.day   { background: rgba(247,183,49,.1);  color: #f7b731; border: 1px solid rgba(247,183,49,.2); }
+    .dn.night { background: rgba(124,111,247,.1); color: #a09af7; border: 1px solid rgba(124,111,247,.2); }
+
+    /* Clock face container */
+    .face-area {
+      display: flex; justify-content: center; align-items: center;
+      min-height: 195px; margin-bottom: 14px;
+    }
+
+    /* ── Analog Clock ──────────────────────────────────────────── */
+    .a-wrap { width: 186px; height: 186px; }
+    .a-wrap svg { width: 100%; height: 100%; overflow: visible; }
+
+    /* ── Digital Clock ─────────────────────────────────────────── */
+    .d-wrap { display: none; text-align: center; }
+    .d-hms {
+      font-family: var(--mono); font-size: 3rem; font-weight: 700;
+      letter-spacing: 3px; line-height: 1; color: var(--text);
+    }
+    .d-hms .d-sec { font-size: 2.2rem; color: var(--pink); }
+    .d-ampm { font-size: 0.9rem; font-weight: 600; letter-spacing: 3px; color: var(--muted); margin-top: 8px; }
+    .d-wrap.day   .d-hms { color: var(--gold); }
+    .d-wrap.night .d-hms { color: #a09af7; }
+
+    /* Date & offset row */
+    .date-row { text-align: center; }
+    .date-str { font-size: 0.8rem; color: var(--muted); }
+    .off-str  { font-size: 0.7rem; color: var(--purple); font-weight: 600; margin-top: 3px; }
+
+    /* Per-card diff label — visible in Zone 2+ when there are 3+ cards */
+    .card-diff {
+      text-align: center; margin-top: 8px;
+      font-size: 0.72rem; font-weight: 600;
+      color: var(--purple); min-height: 1.1em;
+      transition: opacity .3s;
+    }
+
+    /* ── Add Time Zone button ──────────────────────────────────── */
+    .add-wrap {
+      max-width: 840px; margin: 16px auto 0;
+      display: flex; justify-content: center;
+    }
+    .add-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 26px;
+      background: var(--surface); border: 1px dashed var(--border-hi);
+      border-radius: 12px; color: var(--muted);
+      font-size: 0.88rem; font-family: inherit;
+      cursor: pointer; transition: all .2s;
+    }
+    .add-btn:hover { border-color: var(--purple); color: var(--purple); background: rgba(124,111,247,.07); }
+    .add-btn .plus { font-size: 1.4rem; line-height: 1; font-weight: 300; }
+
+    /* ── Time Difference Banner ────────────────────────────────── */
+    .diff-wrap { max-width: 840px; margin: 16px auto 0; }
+    .diff-banner {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px 24px;
+      display: flex; align-items: center; justify-content: center;
+      gap: 28px; flex-wrap: wrap;
+    }
+    .diff-seg { text-align: center; }
+    .diff-seg-lbl { font-size: 0.65rem; letter-spacing: 1.8px; text-transform: uppercase; color: var(--dim); margin-bottom: 4px; }
+    .diff-val {
+      font-size: 1.55rem; font-weight: 800; line-height: 1;
+      background: linear-gradient(120deg, var(--purple), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .diff-divider { width: 1px; height: 36px; background: var(--border); flex-shrink: 0; }
+    .diff-desc { font-size: 0.82rem; color: var(--muted); max-width: 300px; line-height: 1.4; }
+
+    /* ── Responsive ────────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .clocks-grid { grid-template-columns: 1fr !important; }
+      .a-wrap { width: 155px; height: 155px; }
+      .d-hms { font-size: 2.4rem; }
+      .d-hms .d-sec { font-size: 1.8rem; }
+      .diff-banner { gap: 16px; padding: 14px 16px; }
+      .diff-val { font-size: 1.25rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     HEADER
+══════════════════════════════════════════════════════════════ -->
+<div class="hdr">
+  <h1>World Time</h1>
+  <p>Compare time zones around the globe</p>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODE TOGGLE  (Analog ←→ Digital)
+══════════════════════════════════════════════════════════════ -->
+<div class="mode-bar">
+  <span class="mode-lbl on" id="lbl-a">Analog</span>
+  <label class="pill" aria-label="Toggle clock display mode">
+    <input type="checkbox" id="mode-tog">
+    <span class="pill-track"></span>
+  </label>
+  <span class="mode-lbl" id="lbl-d">Digital</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     CLOCK CARDS  (populated dynamically by JS)
+══════════════════════════════════════════════════════════════ -->
+<div class="clocks-grid" id="clocks-grid"></div>
+
+<!-- Add Time Zone button -->
+<div class="add-wrap">
+  <button class="add-btn" onclick="addCard()" aria-label="Add a new time zone">
+    <span class="plus">+</span> Add Time Zone
+  </button>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TIME DIFFERENCE BANNER  (Zone 1 vs Zone 2)
+══════════════════════════════════════════════════════════════ -->
+<div class="diff-wrap" id="diff-wrap">
+  <div class="diff-banner">
+    <div class="diff-seg">
+      <div class="diff-seg-lbl">Time Difference</div>
+      <div class="diff-val" id="dval">—</div>
+    </div>
+    <div class="diff-divider"></div>
+    <div class="diff-seg">
+      <div class="diff-seg-lbl">Zone 1 vs Zone 2</div>
+      <div class="diff-desc" id="ddesc">—</div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════════════════════════════ -->
+<script>
+/* ─────────────────────────────────────────────────────────────
+   TIMEZONE DATA
+───────────────────────────────────────────────────────────── */
+const TZ_LIST = [
+  { g:'Universal',           l:'UTC / GMT',                                    tz:'UTC'                           },
+  // Americas
+  { g:'Americas',            l:'Honolulu (HST, UTC\u221210)',                  tz:'Pacific/Honolulu'               },
+  { g:'Americas',            l:'Anchorage (AKST/AKDT)',                        tz:'America/Anchorage'              },
+  { g:'Americas',            l:'Los Angeles \xB7 Seattle (PST/PDT)',           tz:'America/Los_Angeles'            },
+  { g:'Americas',            l:'Denver (MST/MDT)',                             tz:'America/Denver'                 },
+  { g:'Americas',            l:'Phoenix (MST, UTC\u22127)',                    tz:'America/Phoenix'                },
+  { g:'Americas',            l:'Chicago \xB7 Dallas (CST/CDT)',                tz:'America/Chicago'                },
+  { g:'Americas',            l:'New York \xB7 Miami (EST/EDT)',                tz:'America/New_York'               },
+  { g:'Americas',            l:'Toronto \xB7 Ottawa (EST/EDT)',                tz:'America/Toronto'                },
+  { g:'Americas',            l:'Caracas (VET, UTC\u22124)',                    tz:'America/Caracas'                },
+  { g:'Americas',            l:'Bogot\xE1 \xB7 Lima (COT, UTC\u22125)',        tz:'America/Bogota'                 },
+  { g:'Americas',            l:'S\xE3o Paulo \xB7 Rio (BRT, UTC\u22123)',      tz:'America/Sao_Paulo'              },
+  { g:'Americas',            l:'Buenos Aires (ART, UTC\u22123)',               tz:'America/Argentina/Buenos_Aires' },
+  { g:'Americas',            l:'Santiago (CLT/CLST)',                          tz:'America/Santiago'               },
+  // Europe
+  { g:'Europe',              l:'London \xB7 Dublin (GMT/BST)',                 tz:'Europe/London'                  },
+  { g:'Europe',              l:'Paris \xB7 Berlin \xB7 Rome (CET/CEST)',       tz:'Europe/Paris'                   },
+  { g:'Europe',              l:'Helsinki \xB7 Athens (EET/EEST)',              tz:'Europe/Helsinki'                },
+  { g:'Europe',              l:'Istanbul (TRT, UTC+3)',                        tz:'Europe/Istanbul'                },
+  { g:'Europe',              l:'Moscow \xB7 St. Petersburg (MSK, UTC+3)',      tz:'Europe/Moscow'                  },
+  // Africa
+  { g:'Africa',              l:'Cairo (EET, UTC+2)',                           tz:'Africa/Cairo'                   },
+  { g:'Africa',              l:'Lagos \xB7 Kinshasa (WAT, UTC+1)',             tz:'Africa/Lagos'                   },
+  { g:'Africa',              l:'Nairobi \xB7 Addis Ababa (EAT, UTC+3)',        tz:'Africa/Nairobi'                 },
+  { g:'Africa',              l:'Johannesburg (SAST, UTC+2)',                   tz:'Africa/Johannesburg'            },
+  // Asia & Middle East
+  { g:'Asia & Middle East',  l:'Riyadh \xB7 Kuwait (AST, UTC+3)',              tz:'Asia/Riyadh'                    },
+  { g:'Asia & Middle East',  l:'Dubai \xB7 Abu Dhabi (GST, UTC+4)',            tz:'Asia/Dubai'                     },
+  { g:'Asia & Middle East',  l:'Tehran (IRST/IRDT)',                           tz:'Asia/Tehran'                    },
+  { g:'Asia & Middle East',  l:'Karachi (PKT, UTC+5)',                         tz:'Asia/Karachi'                   },
+  { g:'Asia & Middle East',  l:'Mumbai \xB7 New Delhi (IST, UTC+5:30)',        tz:'Asia/Kolkata'                   },
+  { g:'Asia & Middle East',  l:'Kathmandu (NPT, UTC+5:45)',                    tz:'Asia/Kathmandu'                 },
+  { g:'Asia & Middle East',  l:'Dhaka (BST, UTC+6)',                           tz:'Asia/Dhaka'                     },
+  { g:'Asia & Middle East',  l:'Bangkok \xB7 Jakarta (ICT, UTC+7)',            tz:'Asia/Bangkok'                   },
+  { g:'Asia & Middle East',  l:'Singapore \xB7 Kuala Lumpur (SGT, UTC+8)',     tz:'Asia/Singapore'                 },
+  { g:'Asia & Middle East',  l:'Hong Kong \xB7 Beijing (HKT/CST, UTC+8)',      tz:'Asia/Hong_Kong'                 },
+  { g:'Asia & Middle East',  l:'Tokyo \xB7 Osaka (JST, UTC+9)',                tz:'Asia/Tokyo'                     },
+  { g:'Asia & Middle East',  l:'Seoul (KST, UTC+9)',                           tz:'Asia/Seoul'                     },
+  // Pacific & Australia
+  { g:'Pacific & Australia', l:'Perth (AWST, UTC+8)',                          tz:'Australia/Perth'                },
+  { g:'Pacific & Australia', l:'Darwin (ACST, UTC+9:30)',                      tz:'Australia/Darwin'               },
+  { g:'Pacific & Australia', l:'Adelaide (ACST/ACDT)',                         tz:'Australia/Adelaide'             },
+  { g:'Pacific & Australia', l:'Sydney \xB7 Melbourne (AEST/AEDT)',            tz:'Australia/Sydney'               },
+  { g:'Pacific & Australia', l:'Auckland (NZST/NZDT)',                         tz:'Pacific/Auckland'               },
+  { g:'Pacific & Australia', l:'Fiji (FJT, UTC+12)',                           tz:'Pacific/Fiji'                   },
+];
+
+/* ─────────────────────────────────────────────────────────────
+   STATE
+   cards = [{ id }] — active cards in display order
+   nextId = ever-incrementing ID for unique DOM element IDs
+───────────────────────────────────────────────────────────── */
+let cards  = [];
+let nextId = 1;
+
+/* Default timezones cycled through as new cards are added */
+const DEFAULT_TZS = [
+  'America/New_York', 'Asia/Tokyo',   'Europe/London',      'Asia/Dubai',
+  'Australia/Sydney', 'America/Los_Angeles', 'Asia/Kolkata', 'America/Chicago',
+  'America/Sao_Paulo','Pacific/Auckland',
+];
+
+/* ─────────────────────────────────────────────────────────────
+   CARD HTML TEMPLATE
+   Each card uses its unique `id` in all element IDs so multiple
+   cards never share DOM IDs.
+───────────────────────────────────────────────────────────── */
+function cardHTML(id) {
+  return `
+    <div class="card-hdr">
+      <div class="tz-lbl" id="lbl-${id}">Time Zone</div>
+      <button class="rm-btn" id="rm-${id}" onclick="removeCard(${id})"
+              title="Remove this clock" aria-label="Remove clock">&#x2715;</button>
+    </div>
+    <select class="tz-sel" id="tz-${id}" aria-label="Select time zone"></select>
+    <span class="dn day" id="dn-${id}">&#x2600; Day</span>
+    <div class="face-area">
+      <div class="a-wrap" id="aw-${id}"></div>
+      <div class="d-wrap" id="dw-${id}">
+        <div class="d-hms" id="dhms-${id}">12:00:<span class="d-sec">00</span></div>
+        <div class="d-ampm" id="dampm-${id}">AM</div>
+      </div>
+    </div>
+    <div class="date-row">
+      <div class="date-str" id="date-${id}">—</div>
+      <div class="off-str"  id="off-${id}">UTC+0</div>
+    </div>
+    <div class="card-diff" id="cdiff-${id}"></div>`;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   POPULATE A <select> WITH TIMEZONE OPTIONS (with optgroups)
+───────────────────────────────────────────────────────────── */
+function buildSelect(el) {
+  let lastG = '', og = null;
+  TZ_LIST.forEach(({ g, l, tz }) => {
+    if (g !== lastG) {
+      og = document.createElement('optgroup');
+      og.label = g;
+      el.appendChild(og);
+      lastG = g;
+    }
+    const opt = document.createElement('option');
+    opt.value = tz;
+    opt.textContent = l;
+    og.appendChild(opt);
+  });
+}
+
+/* ─────────────────────────────────────────────────────────────
+   ADD A NEW CLOCK CARD
+   forcedTz — optional IANA timezone string (used during init)
+───────────────────────────────────────────────────────────── */
+function addCard(forcedTz) {
+  const id  = nextId++;
+  cards.push({ id });
+
+  /* Choose a default timezone from the rotating list */
+  const idx = cards.length - 1;
+  const tz  = forcedTz || DEFAULT_TZS[idx % DEFAULT_TZS.length];
+
+  /* Create the card element and append to the grid */
+  const el  = document.createElement('div');
+  el.id        = 'card-' + id;
+  el.className = 'card';
+  el.innerHTML = cardHTML(id);
+  document.getElementById('clocks-grid').appendChild(el);
+
+  /* Populate the timezone dropdown */
+  const sel = document.getElementById('tz-' + id);
+  buildSelect(sel);
+  sel.value = tz;
+  sel.addEventListener('change', tick);
+
+  /* Build the SVG analog clock face */
+  buildAnalog(id);
+
+  /* Apply whichever display mode is currently active */
+  const isDigital = document.getElementById('mode-tog').checked;
+  document.getElementById('aw-' + id).style.display = isDigital ? 'none'  : 'block';
+  document.getElementById('dw-' + id).style.display = isDigital ? 'block' : 'none';
+
+  relabelCards();
+  syncUI();
+  tick();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   REMOVE A CLOCK CARD
+───────────────────────────────────────────────────────────── */
+function removeCard(id) {
+  if (cards.length <= 1) return; /* Always keep at least one clock */
+
+  cards = cards.filter(c => c.id !== id);
+  const el = document.getElementById('card-' + id);
+  if (el) el.remove();
+
+  relabelCards();
+  syncUI();
+  tick();
+}
+
+/* Re-number "Time Zone N" labels to stay sequential after add/remove */
+function relabelCards() {
+  cards.forEach((c, i) => {
+    const lbl = document.getElementById('lbl-' + c.id);
+    if (lbl) lbl.textContent = `Time Zone ${i + 1}`;
+  });
+}
+
+/* Sync remove-button visibility, grid layout, and diff banner visibility */
+function syncUI() {
+  const n = cards.length;
+
+  /* Hide the × button when only 1 card remains */
+  cards.forEach(c => {
+    const btn = document.getElementById('rm-' + c.id);
+    if (btn) btn.style.visibility = n > 1 ? 'visible' : 'hidden';
+  });
+
+  /* Single card: narrow centered column; 2+ cards: 2-column grid */
+  const grid = document.getElementById('clocks-grid');
+  if (n === 1) {
+    grid.style.gridTemplateColumns = '1fr';
+    grid.style.maxWidth = '420px';
+  } else {
+    grid.style.gridTemplateColumns = 'repeat(2, 1fr)';
+    grid.style.maxWidth = '840px';
+  }
+
+  /* Show the diff banner only when 2+ zones are present */
+  document.getElementById('diff-wrap').style.display = n >= 2 ? 'block' : 'none';
+}
+
+/* ─────────────────────────────────────────────────────────────
+   BUILD SVG ANALOG CLOCK  (injected into .a-wrap#aw-N)
+   All SVG element IDs include the card's unique ID so multiple
+   clocks never collide.
+───────────────────────────────────────────────────────────── */
+function buildAnalog(n) {
+  /* 60 tick marks — every 5th (hour position) is thicker */
+  let ticks = '';
+  for (let i = 0; i < 60; i++) {
+    const a = (i * 6 - 90) * Math.PI / 180; /* 0° = 12 o'clock */
+    const major = i % 5 === 0;
+    const r1 = major ? 76 : 82;             /* inner radius */
+    const r2 = 88;                           /* outer radius */
+    const x1 = (100 + r1 * Math.cos(a)).toFixed(2);
+    const y1 = (100 + r1 * Math.sin(a)).toFixed(2);
+    const x2 = (100 + r2 * Math.cos(a)).toFixed(2);
+    const y2 = (100 + r2 * Math.sin(a)).toFixed(2);
+    ticks += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+      stroke="${major ? '#4a5580' : '#202640'}" stroke-width="${major ? 2.5 : 1}" stroke-linecap="round"/>`;
+  }
+
+  /* Hour numbers 1–12 */
+  let nums = '';
+  for (let i = 0; i < 12; i++) {
+    const num = i === 0 ? 12 : i;
+    const a   = (i * 30 - 90) * Math.PI / 180;
+    const x   = (100 + 64 * Math.cos(a)).toFixed(2);
+    const y   = (100 + 64 * Math.sin(a)).toFixed(2);
+    nums += `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central"
+      fill="#6a7490" font-size="11" font-family="system-ui,sans-serif" font-weight="600">${num}</text>`;
+  }
+
+  document.getElementById('aw-' + n).innerHTML = `
+  <svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="rg${n}" cx="45%" cy="38%" r="65%">
+        <stop offset="0%"   stop-color="#1c2035"/>
+        <stop offset="100%" stop-color="#08090f"/>
+      </radialGradient>
+    </defs>
+    <!-- Bezel rings -->
+    <circle cx="100" cy="100" r="97" fill="none" stroke="#1c2035" stroke-width="2"/>
+    <circle cx="100" cy="100" r="94" fill="none" stroke="#262b40" stroke-width="1.5"/>
+    <!-- Face -->
+    <circle cx="100" cy="100" r="93" fill="url(#rg${n})"/>
+    <!-- Tick marks & numbers -->
+    ${ticks}
+    ${nums}
+    <!-- Hour hand — points to 12; rotated by JS each tick -->
+    <line id="hh${n}" x1="100" y1="100" x2="100" y2="46"
+      stroke="#dde3f5" stroke-width="4.5" stroke-linecap="round"/>
+    <!-- Minute hand -->
+    <line id="mh${n}" x1="100" y1="100" x2="100" y2="26"
+      stroke="#8892b0" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Second hand (overhangs past centre for realism) -->
+    <line id="sh${n}" x1="100" y1="118" x2="100" y2="20"
+      stroke="#f76fa0" stroke-width="1.5" stroke-linecap="round"/>
+    <!-- Centre cap -->
+    <circle cx="100" cy="100" r="6.5" fill="#141828"/>
+    <circle cx="100" cy="100" r="4"   fill="#7c6ff7"/>
+    <circle cx="100" cy="100" r="2"   fill="#dde3f5"/>
+  </svg>`;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   TIMEZONE UTILITIES
+───────────────────────────────────────────────────────────── */
+
+/** Returns { h, m, s } integers for a given IANA timezone (h = 0–23) */
+function tzTime(tz) {
+  const now = new Date();
+  const p   = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+    }).formatToParts(now).map(x => [x.type, x.value])
+  );
+  return { h: +p.hour % 24, m: +p.minute, s: +p.second }; /* % 24 handles midnight "24" edge case */
+}
+
+/**
+ * Returns UTC offset in whole minutes for a timezone.
+ * Method: reconstruct the local time as a UTC epoch, then subtract real UTC.
+ */
+function tzOffsetMins(tz) {
+  const now = new Date();
+  const p   = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year:'numeric', month:'2-digit', day:'2-digit',
+      hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false
+    }).formatToParts(now).map(x => [x.type, x.value])
+  );
+  const ms = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
+  return Math.round((ms - now.getTime()) / 60000);
+}
+
+/** Format offset minutes → "UTC+5:30", "UTC−7", "UTC+0" */
+function fmtOff(m) {
+  const sign = m >= 0 ? '+' : '\u2212';
+  const abs  = Math.abs(m);
+  const h    = Math.floor(abs / 60), r = abs % 60;
+  return `UTC${sign}${h}${r ? ':' + String(r).padStart(2, '0') : ''}`;
+}
+
+/** Long-form date in a timezone, e.g. "Wednesday, April 9, 2026" */
+function tzDate(tz) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+  }).format(new Date());
+}
+
+/** Short readable city name from TZ entry (first segment before · or () */
+function shortLabel(tz) {
+  const found = TZ_LIST.find(t => t.tz === tz);
+  if (!found) return tz;
+  return found.l.split('\xB7')[0].split('(')[0].trim();
+}
+
+/** Format an absolute diff in minutes → "5h 30m", "13h", "45m" */
+function fmtDiff(diffMins) {
+  const abs = Math.abs(diffMins);
+  const h   = Math.floor(abs / 60), m = abs % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   CLOCK UPDATE FUNCTIONS
+───────────────────────────────────────────────────────────── */
+
+/** Rotate one SVG hand element to the given angle (degrees) around the clock centre */
+function rotHand(elId, deg) {
+  const el = document.getElementById(elId);
+  if (el) el.setAttribute('transform', `rotate(${deg.toFixed(3)},100,100)`);
+}
+
+function updateAnalog(n, h, m, s) {
+  rotHand('hh' + n, (h % 12) * 30 + m * 0.5 + s * (0.5 / 60)); /* 30°/hr */
+  rotHand('mh' + n, m * 6 + s * 0.1);                            /* 6°/min */
+  rotHand('sh' + n, s * 6);                                       /* 6°/sec */
+}
+
+function updateDigital(n, h, m, s) {
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12  = h % 12 || 12;
+  document.getElementById('dhms-' + n).innerHTML =
+    `${String(h12).padStart(2,'0')}:${String(m).padStart(2,'0')}:<span class="d-sec">${String(s).padStart(2,'0')}</span>`;
+  document.getElementById('dampm-' + n).textContent = ampm;
+}
+
+/** Apply day/night theme (06:00–19:59 = day, everything else = night) */
+function updateDN(n, h) {
+  const day = h >= 6 && h < 20;
+  document.getElementById('dn-' + n).className   = 'dn ' + (day ? 'day' : 'night');
+  document.getElementById('dn-' + n).innerHTML   = day ? '&#x2600; Day' : '&#x263D; Night';
+  document.getElementById('card-' + n).className = 'card ' + (day ? 'is-day' : 'is-night');
+  document.getElementById('dw-' + n).className   = 'd-wrap ' + (day ? 'day' : 'night');
+}
+
+function updateDateOff(n, tz) {
+  document.getElementById('date-' + n).textContent = tzDate(tz);
+  document.getElementById('off-' + n).textContent  = fmtOff(tzOffsetMins(tz));
+}
+
+/**
+ * Per-card diff label vs Zone 1.
+ * Only shown for Zone 2+ AND only when 3+ total zones are present
+ * (with 2 zones the bottom banner already covers Zone 1 vs Zone 2).
+ */
+function updateCardDiff(n, cardIndex) {
+  const el = document.getElementById('cdiff-' + n);
+  if (!el) return;
+
+  if (cardIndex === 0 || cards.length < 3) {
+    el.textContent = '';
+    return;
+  }
+
+  const tz1  = document.getElementById('tz-' + cards[0].id).value;
+  const tz2  = document.getElementById('tz-' + n).value;
+  const diff = tzOffsetMins(tz2) - tzOffsetMins(tz1);
+
+  if (diff === 0) {
+    el.textContent = 'Same time as Zone 1';
+  } else {
+    el.textContent = `${fmtDiff(diff)} ${diff > 0 ? 'ahead of' : 'behind'} Zone 1`;
+  }
+}
+
+/** Update the bottom banner: always shows Zone 1 vs Zone 2 */
+function updateDiff() {
+  if (cards.length < 2) return;
+
+  const tz1  = document.getElementById('tz-' + cards[0].id).value;
+  const tz2  = document.getElementById('tz-' + cards[1].id).value;
+  const diff = tzOffsetMins(tz2) - tzOffsetMins(tz1);
+
+  let valStr, descStr;
+  if (diff === 0) {
+    valStr  = 'Same';
+    descStr = 'Zone 1 and Zone 2 share the same UTC offset';
+  } else {
+    valStr  = fmtDiff(diff);
+    const ahead  = shortLabel(diff > 0 ? tz2 : tz1);
+    const behind = shortLabel(diff > 0 ? tz1 : tz2);
+    descStr = `${ahead} is ${valStr} ahead of ${behind}`;
+  }
+
+  document.getElementById('dval').textContent  = valStr;
+  document.getElementById('ddesc').textContent = descStr;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MASTER TICK — called once per second via setInterval
+───────────────────────────────────────────────────────────── */
+function tick() {
+  cards.forEach((c, i) => {
+    const tz        = document.getElementById('tz-' + c.id).value;
+    const { h, m, s } = tzTime(tz);
+    updateAnalog(c.id, h, m, s);
+    updateDigital(c.id, h, m, s);
+    updateDN(c.id, h);
+    updateDateOff(c.id, tz);
+    updateCardDiff(c.id, i);
+  });
+  updateDiff();
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MODE TOGGLE  (Analog / Digital)
+───────────────────────────────────────────────────────────── */
+function applyMode(digital) {
+  cards.forEach(c => {
+    document.getElementById('aw-' + c.id).style.display = digital ? 'none'  : 'block';
+    document.getElementById('dw-' + c.id).style.display = digital ? 'block' : 'none';
+  });
+  document.getElementById('lbl-a').classList.toggle('on', !digital);
+  document.getElementById('lbl-d').classList.toggle('on',  digital);
+}
+
+document.getElementById('mode-tog').addEventListener('change', function () {
+  applyMode(this.checked);
+});
+
+/* ─────────────────────────────────────────────────────────────
+   INIT
+───────────────────────────────────────────────────────────── */
+function init() {
+  addCard('America/New_York'); /* Zone 1 default */
+  addCard('Asia/Tokyo');       /* Zone 2 default */
+  setInterval(tick, 1000);
+}
+
+init();
+</script>
+</body>
+</html>
